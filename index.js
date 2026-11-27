@@ -81,7 +81,7 @@ function readView(message, swipeId = activeSwipe(message)) {
         const status = record.status ?? (record.truncated ? 'incomplete' : 'complete');
         const cleaned = record.cleaned ?? true;
         const detached = cleaned && text.trim() !== assemble(record.before, record[record.view], record.after).trim();
-        return { draft: '', critique: '', final: '', ...record, status, cleaned, detached, archived: true };
+        return { draft: '', critique: '', final: '', ...record, status, cleaned, detached, archived: true, commit: record.commit };
     }
     const parsed = parseStages(text, tagsOf(settings().prefix), { prefill: settings().prefill });
     return parsed ? { ...buildRecord(parsed, { at: 0 }), cleaned: false, detached: false, archived: false } : null;
@@ -116,10 +116,11 @@ function archiveCandidate(message, swipeId, current, raw) {
     if (typeof text !== 'string') return false;
     const { injection } = current;
     const prefill = Boolean(injection.prefill);
-    const { parsed, recovered } = recoverStages(text, raw, injection.tags, { prefill, allowUnclosedFinal: true });
+    const { parsed, recovered } = recoverStages(text, raw, injection.tags, { prefill });
     const record = buildRecord(parsed, injection);
     record.prefix = injection.tags.prefix;
     record.prefill = prefill;
+    record.commit = current.commit;
     record.cleaned = current.commit && record.status === 'complete';
     if (record.cleaned && recovered) {
         const final = cleanUpMessage({

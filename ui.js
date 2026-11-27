@@ -5,6 +5,7 @@ import { mountPromptModules } from './prompt-modules-ui.js';
 const TITLE = '单次流式自重写';
 const STAGE_NAMES = { draft: '初稿', critique: '审校', final: '终稿' };
 const REVIEW_STATES = { complete: '三段完成', incomplete: '标签不完整', unmatched: '未识别三段标签' };
+const ARCHIVE_STATES = { cleaned: '正文已净化为终稿', incomplete: '未净化：三段未完整闭合', unmatched: '未净化：未识别三段标签', disabled: '未净化：净化选项关闭', unknown: '未净化：旧版归档' };
 const PAGE_NAMES = ['edit', 'preview', 'compare'];
 
 const floorCardKeys = new WeakMap();
@@ -36,7 +37,9 @@ export function renderFloorCard(id, view, { elapsed, ticker, open, message, cand
     card.dataset.state = liveStage ? 'streaming' : view.status;
     card.querySelector('.spr-card-status').textContent = liveStage
         ? `正在写${STAGE_NAMES[liveStage]} · ${Math.floor(elapsed / 1000)} 秒`
-        : (view.detached ? '正文已编辑 · 保留原重写记录' : REVIEW_STATES[view.status]);
+        : (view.detached ? '正文已编辑 · 保留原重写记录' : view.archived
+            ? ARCHIVE_STATES[view.cleaned ? 'cleaned' : view.commit === false ? 'disabled' : view.commit === true ? view.status : 'unknown']
+            : REVIEW_STATES[view.status]);
     card.querySelector('.spr-card-count').textContent = liveStage
         ? `${view.draft.length + view.critique.length + view.final.length} 字符`
         : `初稿 ${view.draft.length} → 终稿 ${view.final.length}`;
@@ -228,7 +231,7 @@ export function mountWorkbench({ state, floors, reviseMessage, streamSupport, no
                             <label>标签前缀<input id="spr-prefix" type="text" required pattern="[a-zA-Z0-9_\\-]+" autocomplete="off" spellcheck="false"></label>
                         </div>
                         <label><input id="spr-prefill" type="checkbox"> 预填初稿开场标签（需通道支持）</label>
-                        <label><input id="spr-commit" type="checkbox"> 归档时将完整回复的正文换成终稿</label>
+                        <label><input id="spr-commit" type="checkbox"> 将完整回复正文净化为终稿</label>
                         <label><input id="spr-ticker" type="checkbox"> 流式卡片显示最新一行</label>
                         <p class="spr-muted">改动自动保存。开场预填充和净化设置从下一次请求生效。</p>
                     </div>

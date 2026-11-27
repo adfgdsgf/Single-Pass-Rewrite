@@ -34,6 +34,13 @@ test('确认预填充后才识别省略初稿开场标签的增量', () => {
     assert.equal(cleanText(raw, tags), raw);
     assert.equal(parseStages('初稿', tags, { prefill: true, streaming: true }).stages.draft.content, '初稿');
     assert.equal(buildRecord(parseStages('普通回复', tags, { prefill: true })).status, 'unmatched');
+    const explicit = `${complete}`;
+    const explicitRecord = buildRecord(parseStages(explicit, tags, { prefill: true }));
+    assert.equal(explicitRecord.status, 'complete');
+    assert.equal(explicitRecord.draft, '初稿');
+    assert.equal(explicitRecord.critique, '审校');
+    assert.equal(explicitRecord.final, '终稿');
+    assert.equal(cleanText(explicit, tags, { prefill: true }), '终稿');
     const unlabeledDraft = '未加标签的初稿。<sr_critique>审校</sr_critique><sr_final>单独的终稿。</sr_final>';
     const recoveredDraft = parseStages(unlabeledDraft, tags, { prefill: true });
     assert.equal(recoveredDraft.status, 'complete');
@@ -56,15 +63,12 @@ test('不完整、重复、乱序或错误闭合的协议保留原文', () => {
     ];
     for (const raw of cases) {
         assert.equal(parseStages(raw, tags).status, 'incomplete', raw);
-        const withoutFinalClose = raw === complete.replace('</sr_final>', '');
-        assert.equal(cleanText(raw, tags), withoutFinalClose ? '终稿' : raw);
+        assert.equal(cleanText(raw, tags), raw);
     }
     const raw = complete.replace('</sr_final>', '');
     assert.equal(parseStages(raw, tags).stages.final.content, '终稿');
-    assert.equal(parseStages(raw, tags).status, 'incomplete');
-    assert.equal(parseStages(raw, tags, { allowUnclosedFinal: true }).status, 'complete');
     assert.equal(cleanText(raw, tags, { streaming: true }), '终稿');
-    assert.equal(cleanText(raw, tags), '终稿');
+    assert.equal(cleanText(raw, tags), raw);
     assert.equal(parseStages('<sr_final_other>别的标签</sr_final_other>', tags), null);
 });
 
@@ -88,10 +92,9 @@ test('宿主视图处理丢失协议边界时仅从完整原始流恢复，不�
     const recovered = recoverStages(visible, complete, tags);
     assert.equal(recovered.recovered, true);
     assert.deepEqual(recovered.parsed.stages.final.content, '终稿');
-    const incomplete = recoverStages(visible, complete.replace('</sr_final>', ''), tags, { allowUnclosedFinal: false });
-    assert.equal(incomplete.recovered, true);
-    assert.equal(incomplete.parsed.status, 'complete');
-    assert.equal(incomplete.parsed.stages.final.content, '终稿');
+    const incomplete = recoverStages(visible, complete.replace('</sr_final>', ''), tags);
+    assert.equal(incomplete.recovered, false);
+    assert.equal(incomplete.parsed, null);
 });
 
 test('注入文本规范换行且逐字保留规则里的占位符和替换符号', () => {

@@ -12,12 +12,13 @@ export function tagsOf(prefix) {
 }
 
 /** 只读取协议标签。缺闭合时在下一个标签处结束该段，并标记为未完成。 */
-export function parseStages(raw, tags, { prefill = false, streaming = false, allowUnclosedFinal = false } = {}) {
+export function parseStages(raw, tags, { prefill = false, streaming = false } = {}) {
     if (typeof raw !== 'string' || !raw) return null;
     if (!raw.includes('<') && !(prefill && streaming)) return null;
     const names = STAGES.map(key => tags[key]);
     const tokens = new RegExp(`<(\\/?)(${names.join('|')})(\\s[^<>]*)?>`, 'gi');
     let token = tokens.exec(raw);
+    const firstToken = token;
     if (!token && !(prefill && streaming)) return null;
 
     const stages = Object.fromEntries(STAGES.map(key => [key, { content: '', present: false, closed: false }]));
@@ -44,6 +45,11 @@ export function parseStages(raw, tags, { prefill = false, streaming = false, all
         before = '';
         active = order = 0;
         stages[S_DRAFT].present = true;
+        stages[S_DRAFT].closed = true;
+    }
+    if (prefill && firstToken?.[1] && indexOf(firstToken[2]) === 0) {
+        token = tokens.exec(raw);
+        end = tokens.lastIndex;
     }
 
     do {
@@ -73,12 +79,7 @@ export function parseStages(raw, tags, { prefill = false, streaming = false, all
         end = tokens.lastIndex;
     } while ((token = tokens.exec(raw)) !== null);
 
-    if (active >= 0) {
-        stages[STAGES[active]].content = raw.slice(start).trim();
-        if (allowUnclosedFinal && active === STAGES.length - 1 && stages[S_DRAFT].closed && stages[S_CRITIQUE].closed && stages[S_FINAL].content) {
-            stages[S_FINAL].closed = true;
-        }
-    }
+    if (active >= 0) stages[STAGES[active]].content = raw.slice(start).trim();
     const complete = !malformed && STAGES.every(key => stages[key].closed && stages[key].content);
     if (complete && prefill && before) {
         // 已预填初稿开场；模型再次输出开标签前的文字也属于初稿。
@@ -95,11 +96,10 @@ export function parseStages(raw, tags, { prefill = false, streaming = false, all
 }
 
 export function recoverStages(text, raw, tags, options = {}) {
-    const finalOptions = { ...options, allowUnclosedFinal: true };
-    const parsed = parseStages(text, tags, finalOptions);
+    const parsed = parseStages(text, tags, options);
     if (parsed?.status === 'complete' || !raw || raw === text) return { parsed, recovered: false };
     // Host output processing can remove protocol delimiters before the reply is saved.
-    const original = parseStages(raw, tags, finalOptions);
+    const original = parseStages(raw, tags, options);
     return original?.status === 'complete'
         ? { parsed: original, recovered: true }
         : { parsed, recovered: false };
@@ -110,10 +110,7 @@ export function assemble(before, body, after) {
 }
 
 export function cleanText(raw, tags, options = {}) {
-    const parseOptions = options.streaming
-        ? options
-        : { ...options, allowUnclosedFinal: true };
-    const parsed = parseStages(raw, tags, parseOptions);
+    const parsed = parseStages(raw, tags, options);
     if (!parsed || (!options.streaming && parsed.status !== 'complete')) return raw;
     const body = parsed.stages.final.content || parsed.stages.draft.content;
     return assemble(parsed.before, body, parsed.after);
