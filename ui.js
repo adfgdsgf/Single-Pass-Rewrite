@@ -11,11 +11,11 @@ const PAGE_NAMES = ['edit', 'preview', 'compare'];
 const floorCardKeys = new WeakMap();
 
 function extractFrontendCode(text) {
-    const match = String(text || '').match(/```(?:html|css|xhtml)?\s*([\s\S]*?)```/i);
-    if (!match) return '';
-    const source = match[1].trim();
-    if (!source || /<script\b|javascript\s*:/i.test(source)) return '';
-    const hasMarkup = /<[a-z][\s\S]*>/i.test(source);
+    const value = String(text || '').trim();
+    const fenced = value.match(/```(?:html|css|xhtml)?\s*([\s\S]*?)```/i);
+    const source = (fenced ? fenced[1] : value).trim();
+    if (!source || /<script\b|javascript\s*:|\son[a-z]+\s*=|<(?:iframe|object|embed)\b/i.test(source)) return '';
+    const hasMarkup = /<\/?[a-z][^>]*>/i.test(source);
     const hasStyle = /(^|\n)\s*[.#]?[a-z][\w-]*\s*\{[\s\S]*\}/i.test(source);
     if (!hasMarkup && !hasStyle) return '';
     return hasMarkup ? source : `<style>${source}</style>`;
@@ -39,8 +39,8 @@ export function renderFloorCard(id, view, { elapsed, ticker, frontendPreview, op
             <div class="spr-card-ticker" hidden></div>
             <details class="spr-card-archive" hidden>
                 <summary><span>初稿与审校</span></summary>
-                <section data-stage="draft"><h4>初稿</h4><div class="spr-archive-tools"><button type="button" class="spr-archive-preview-toggle" hidden>预览</button></div><pre></pre><iframe class="spr-archive-preview" title="初稿前端预览" sandbox="" hidden></iframe></section>
-                <section data-stage="critique"><h4>审校</h4><div class="spr-archive-tools"><button type="button" class="spr-archive-preview-toggle" hidden>预览</button></div><pre></pre><iframe class="spr-archive-preview" title="审校前端预览" sandbox="" hidden></iframe></section>
+                <section data-stage="draft"><h4>初稿</h4><pre></pre><iframe class="spr-archive-preview" title="初稿前端预览" sandbox="" hidden></iframe></section>
+                <section data-stage="critique"><h4>审校</h4><pre></pre><iframe class="spr-archive-preview" title="审校前端预览" sandbox="" hidden></iframe></section>
             </details>`;
         text.before(card);
     }
@@ -80,20 +80,10 @@ export function renderFloorCard(id, view, { elapsed, ticker, frontendPreview, op
         const toggle = section.querySelector('.spr-archive-preview-toggle');
         const frame = section.querySelector('.spr-archive-preview');
         const code = frontendPreview ? extractFrontendCode(content) : '';
-        toggle.hidden = !code;
-        toggle.textContent = frame.hidden ? '预览' : '源码';
-        toggle.onclick = () => {
-            if (frame.hidden) {
-                frame.srcdoc = code;
-                frame.hidden = false;
-                body.hidden = true;
-                toggle.textContent = '源码';
-            } else {
-                frame.hidden = true;
-                body.hidden = false;
-                toggle.textContent = '预览';
-            }
-        };
+        const showPreview = Boolean(code);
+        frame.hidden = !showPreview;
+        body.hidden = showPreview;
+        if (showPreview) frame.srcdoc = code;
     }
 }
 
