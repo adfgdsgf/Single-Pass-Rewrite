@@ -10,7 +10,18 @@ const PAGE_NAMES = ['edit', 'preview', 'compare'];
 
 const floorCardKeys = new WeakMap();
 
-export function renderFloorCard(id, view, { elapsed, ticker, open, message, candidate }) {
+function extractFrontendCode(text) {
+    const match = String(text || '').match(/```(?:html|css|xhtml)?\s*([\s\S]*?)```/i);
+    if (!match) return '';
+    const source = match[1].trim();
+    if (!source || /<script\b|javascript\s*:/i.test(source)) return '';
+    const hasMarkup = /<[a-z][\s\S]*>/i.test(source);
+    const hasStyle = /(^|\n)\s*[.#]?[a-z][\w-]*\s*\{[\s\S]*\}/i.test(source);
+    if (!hasMarkup && !hasStyle) return '';
+    return hasMarkup ? source : `<style>${source}</style>`;
+}
+
+export function renderFloorCard(id, view, { elapsed, ticker, frontendPreview, open, message, candidate }) {
     const text = document.querySelector(`#chat .mes[mesid="${id}"] .mes_text`);
     if (!text) return;
     let card = text.parentElement.querySelector(':scope > .spr-card');
@@ -28,8 +39,8 @@ export function renderFloorCard(id, view, { elapsed, ticker, open, message, cand
             <div class="spr-card-ticker" hidden></div>
             <details class="spr-card-archive" hidden>
                 <summary><span>初稿与审校</span></summary>
-                <section data-stage="draft"><h4>初稿</h4><pre></pre></section>
-                <section data-stage="critique"><h4>审校</h4><pre></pre></section>
+                <section data-stage="draft"><h4>初稿</h4><div class="spr-archive-tools"><button type="button" class="spr-archive-preview-toggle" hidden>预览</button></div><pre></pre><iframe class="spr-archive-preview" title="初稿前端预览" sandbox="" hidden></iframe></section>
+                <section data-stage="critique"><h4>审校</h4><div class="spr-archive-tools"><button type="button" class="spr-archive-preview-toggle" hidden>预览</button></div><pre></pre><iframe class="spr-archive-preview" title="审校前端预览" sandbox="" hidden></iframe></section>
             </details>`;
         text.before(card);
     }
@@ -66,6 +77,23 @@ export function renderFloorCard(id, view, { elapsed, ticker, open, message, cand
         section.hidden = !content;
         const body = section.querySelector('pre');
         if (body.textContent !== content) body.textContent = content;
+        const toggle = section.querySelector('.spr-archive-preview-toggle');
+        const frame = section.querySelector('.spr-archive-preview');
+        const code = frontendPreview ? extractFrontendCode(content) : '';
+        toggle.hidden = !code;
+        toggle.textContent = frame.hidden ? '预览' : '源码';
+        toggle.onclick = () => {
+            if (frame.hidden) {
+                frame.srcdoc = code;
+                frame.hidden = false;
+                body.hidden = true;
+                toggle.textContent = '源码';
+            } else {
+                frame.hidden = true;
+                body.hidden = false;
+                toggle.textContent = '预览';
+            }
+        };
     }
 }
 
@@ -233,6 +261,7 @@ export function mountWorkbench({ state, floors, reviseMessage, streamSupport, no
                         <label><input id="spr-prefill" type="checkbox"> 预填初稿开场标签（需通道支持）</label>
                         <label><input id="spr-commit" type="checkbox"> 将完整回复正文净化为终稿</label>
                         <label><input id="spr-ticker" type="checkbox"> 流式卡片显示最新一行</label>
+                        <label><input id="spr-frontendPreview" type="checkbox"> 折叠区启用 HTML/CSS 前端预览</label>
                         <p class="spr-muted">改动自动保存。开场预填充和净化设置从下一次请求生效。</p>
                     </div>
                 </details>
@@ -646,7 +675,7 @@ export function mountWorkbench({ state, floors, reviseMessage, streamSupport, no
         refreshStatus();
         save(true);
     };
-    for (const key of ['prefill', 'commit', 'ticker']) {
+    for (const key of ['prefill', 'commit', 'ticker', 'frontendPreview']) {
         $(key).checked = state[key];
         $(key).onchange = () => {
             state[key] = $(key).checked;

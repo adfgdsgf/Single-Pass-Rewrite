@@ -237,6 +237,9 @@
 .spr-card .spr-card-ticker { flex: 1 0 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .spr-card .spr-card-archive { flex: 1 0 100%; min-width: 0; }
 .spr-card .spr-card-archive summary { cursor: pointer; }
+.spr-card .spr-archive-tools { display: flex; justify-content: flex-end; margin: 4px 0; }
+.spr-card .spr-archive-preview-toggle { min-height: 26px; padding: 2px 8px; }
+.spr-card .spr-archive-preview { width: 100%; min-height: 260px; border: 1px solid var(--spr-line); background: #fff; }
 .spr-card .spr-card-archive h4 { margin: 8px 0 4px; font-size: inherit; }
 .spr-card .spr-card-archive pre {
     margin: 0; padding: 6px 8px; max-height: min(22rem, 40dvh); overflow: auto;

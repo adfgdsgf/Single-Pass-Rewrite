@@ -8,7 +8,7 @@ import { mountWorkbench, renderFloorCard } from './ui.js';
 const MODULE = 'single_pass_rewrite';
 const CONFIG_URL = new URL('./config.json', import.meta.url);
 const GENERATION_TYPES = new Set(['normal', 'swipe', 'regenerate']);
-const DEFAULTS = { enabled: true, role: 'system', prefix: 'sr', commit: true, prefill: true, ticker: true };
+const DEFAULTS = { enabled: true, role: 'system', prefix: 'sr', commit: true, prefill: true, ticker: true, frontendPreview: true };
 let defaults;
 let configError = '';
 let session;
@@ -255,6 +255,7 @@ function refreshCardOnly(id) {
     renderFloorCard(id, view, {
         elapsed: current ? Date.now() - current.startedAt : null,
         ticker: settings().ticker,
+        frontendPreview: settings().frontendPreview,
         open: origin => ui.open('compare', { message, origin }),
         message,
         candidate: message?.swipe_id ?? 0,
