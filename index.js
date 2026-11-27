@@ -168,7 +168,6 @@ function stripForDisplay(text, context) {
         });
     }
     const record = getContext().chat[id]?.extra?.[MODULE];
-    if (record?.cleaned || record?.status === 'incomplete' || record?.status === 'unmatched') return text;
     return cleanText(text, tagsOf(record?.prefix ?? settings().prefix), { prefill: record?.prefill ?? settings().prefill });
 }
 
