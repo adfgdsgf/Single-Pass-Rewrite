@@ -10,6 +10,17 @@ const PAGE_NAMES = ['edit', 'preview', 'compare'];
 
 const floorCardKeys = new WeakMap();
 
+function renderElapsed(element, elapsed, prefix = ' · ') {
+    const text = elapsed === null ? '' : `${prefix}${Math.floor(elapsed / 1000)} 秒`;
+    element.hidden = elapsed === null;
+    if (element.textContent !== text) element.textContent = text;
+}
+
+export function refreshFloorElapsed(id, elapsed) {
+    const element = document.querySelector(`#chat .mes[mesid="${id}"] .spr-card[data-state="streaming"] .spr-elapsed`);
+    if (element) renderElapsed(element, elapsed);
+}
+
 function extractFrontendCode(text) {
     const value = String(text || '').trim();
     const fenced = value.match(/```(?:html|css|xhtml)?\s*([\s\S]*?)```/i);
@@ -33,7 +44,7 @@ export function renderFloorCard(id, view, { elapsed, ticker, frontendPreview, op
         card = document.createElement('section');
         card.className = 'spr-card';
         card.innerHTML = `
-            <span class="spr-card-status"></span>
+            <span class="spr-card-status"><span class="spr-card-phase"></span><span class="spr-elapsed" hidden></span></span>
             <span class="spr-card-count"></span>
             <button type="button" class="spr-button spr-card-open">楼层对比</button>
             <div class="spr-card-ticker" hidden></div>
@@ -46,11 +57,12 @@ export function renderFloorCard(id, view, { elapsed, ticker, frontendPreview, op
     }
     const { liveStage } = view;
     card.dataset.state = liveStage ? 'streaming' : view.status;
-    card.querySelector('.spr-card-status').textContent = liveStage
-        ? `正在写${STAGE_NAMES[liveStage]} · ${Math.floor(elapsed / 1000)} 秒`
+    card.querySelector('.spr-card-phase').textContent = liveStage
+        ? `正在写${STAGE_NAMES[liveStage]}`
         : (view.detached ? '正文已编辑 · 保留原重写记录' : view.archived
             ? ARCHIVE_STATES[view.cleaned ? 'cleaned' : view.commit === false ? 'disabled' : view.commit === true ? view.status : 'unknown']
             : REVIEW_STATES[view.status]);
+    renderElapsed(card.querySelector('.spr-elapsed'), liveStage ? elapsed : null);
     card.querySelector('.spr-card-count').textContent = liveStage
         ? `${view.draft.length + view.critique.length + view.final.length} 字符`
         : `初稿 ${view.draft.length} → 终稿 ${view.final.length}`;
@@ -77,7 +89,6 @@ export function renderFloorCard(id, view, { elapsed, ticker, frontendPreview, op
         section.hidden = !content;
         const body = section.querySelector('pre');
         if (body.textContent !== content) body.textContent = content;
-        const toggle = section.querySelector('.spr-archive-preview-toggle');
         const frame = section.querySelector('.spr-archive-preview');
         const code = frontendPreview ? extractFrontendCode(content) : '';
         const showPreview = Boolean(code);
@@ -93,7 +104,7 @@ function mountLauncher(state, save, open) {
     ball.type = 'button';
     ball.setAttribute('aria-haspopup', 'dialog');
     ball.setAttribute('aria-controls', 'spr-workbench');
-    ball.innerHTML = '<i class="fa-solid fa-pen-nib" aria-hidden="true"></i><span class="spr-ball-dot" aria-hidden="true"></span>';
+    ball.innerHTML = '<i class="fa-solid fa-pen-nib" aria-hidden="true"></i><span class="spr-ball-dot" aria-hidden="true"></span><span class="spr-ball-elapsed" aria-hidden="true" hidden></span>';
     document.body.append(ball);
 
     const margin = 10;
@@ -194,7 +205,7 @@ export function mountWorkbench({ state, floors, reviseMessage, streamSupport, no
         <header class="spr-header">
             <div class="spr-identity">
                 <span class="spr-emblem fa-solid fa-pen-nib" aria-hidden="true"></span>
-                <div><h2 id="spr-title">${TITLE}</h2><p id="spr-status"></p></div>
+                <div><h2 id="spr-title">${TITLE}</h2><p id="spr-status"><span id="spr-status-phase"></span><span id="spr-status-elapsed" hidden></span><span id="spr-status-plan"></span></p></div>
             </div>
             <label class="spr-switch"><input id="spr-enabled" type="checkbox"> 启用</label>
             <button id="spr-close" type="button" class="spr-button spr-close" aria-label="关闭面板">×</button>
@@ -359,12 +370,19 @@ export function mountWorkbench({ state, floors, reviseMessage, streamSupport, no
         }
     }
 
+    const ballElapsed = ball.querySelector('.spr-ball-elapsed');
+    const statusElapsed = $('status-elapsed');
+    function refreshElapsed(elapsed) {
+        renderElapsed(ballElapsed, elapsed, '');
+        renderElapsed(statusElapsed, elapsed);
+    }
+
     function refreshStatus() {
-        const { active, configError } = getStatus();
+        const { elapsed, configError } = getStatus();
         const unsupported = streamSupport();
         let status = 'ready';
         let text = '已就绪';
-        if (active) {
+        if (elapsed !== null) {
             status = 'streaming';
             text = '流式重写中';
         } else if (!state.enabled) {
@@ -377,7 +395,9 @@ export function mountWorkbench({ state, floors, reviseMessage, streamSupport, no
         ball.dataset.state = status;
         ball.title = `${TITLE} · ${text}（点击打开，拖动移动）`;
         ball.setAttribute('aria-label', `${TITLE} · ${text}`);
-        $('status').textContent = state.activePreset ? `${text} · ${state.activePreset}` : text;
+        $('status-phase').textContent = text;
+        $('status-plan').textContent = state.activePreset ? ` · ${state.activePreset}` : '';
+        refreshElapsed(elapsed);
         $('enabled').checked = state.enabled;
         $('config-error').textContent = configError;
         $('config-error').hidden = !configError;
@@ -669,7 +689,7 @@ export function mountWorkbench({ state, floors, reviseMessage, streamSupport, no
         $(key).checked = state[key];
         $(key).onchange = () => {
             state[key] = $(key).checked;
-            save();
+            save(key === 'frontendPreview');
         };
     }
     $('role').value = state.role;
@@ -730,7 +750,7 @@ export function mountWorkbench({ state, floors, reviseMessage, streamSupport, no
     syncLibraries();
     switchPage(page);
     return {
-        open, refreshStatus, refreshComparison,
+        open, refreshStatus, refreshElapsed, refreshComparison,
         followActiveSwipe(message) {
             if (selectedMessage === message) selectedSwipe = null;
         },

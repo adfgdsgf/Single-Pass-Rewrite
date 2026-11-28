@@ -3,7 +3,7 @@ import { cleanUpMessage, eventSource, event_types, getNextMessageId, isStreaming
 import { removeReasoningFromString } from '../../../reasoning.js';
 import { applyInjection, assemble, buildInjection, buildRecord, cleanText, parseStages, recoverStages, tagsOf } from './logic.js';
 import { importPromptLibrary, presetMap, templateMap } from './prompt-library.js';
-import { mountWorkbench, renderFloorCard } from './ui.js';
+import { mountWorkbench, refreshFloorElapsed, renderFloorCard } from './ui.js';
 
 const MODULE = 'single_pass_rewrite';
 const CONFIG_URL = new URL('./config.json', import.meta.url);
@@ -219,13 +219,25 @@ function onRequest(request) {
     if (!injection) return;
 
     const placement = applyInjection(request, injection);
-    session = {
+    if (session) stopSession();
+    const current = session = {
         chat: context.chat, chatId: context.getCurrentChatId(), processor, injection,
-        commit: settings().commit, startedAt: Date.now(), message: null, swipeId: null,
-        timer: null, rawSwipes: [],
+        commit: settings().commit, startedAt: performance.now(), message: null, swipeId: null,
+        renderTimer: null, rawSwipes: [],
     };
     lastInjection = { injection, placement };
     ui.refreshStatus();
+    current.elapsedTimer = setInterval(() => refreshElapsed(current), 1000);
+}
+
+function elapsedOf(current) {
+    return (current.endedAt ?? performance.now()) - current.startedAt;
+}
+
+function refreshElapsed(current) {
+    const elapsed = elapsedOf(current);
+    ui.refreshElapsed(elapsed);
+    if (current.message) refreshFloorElapsed(current.processor.messageId, elapsed);
 }
 
 function refreshFloor(id) {
@@ -253,7 +265,7 @@ function refreshCardOnly(id) {
         view = readView(message);
     }
     renderFloorCard(id, view, {
-        elapsed: current ? Date.now() - current.startedAt : null,
+        elapsed: current ? elapsedOf(current) : null,
         ticker: settings().ticker,
         frontendPreview: settings().frontendPreview,
         open: origin => ui.open('compare', { message, origin }),
@@ -274,9 +286,9 @@ function onToken(text) {
         current.swipeId = activeSwipe(message);
         ui.refreshComparison();
     }
-    if (current.timer !== null) return;
-    current.timer = setTimeout(() => {
-        current.timer = null;
+    if (current.renderTimer !== null) return;
+    current.renderTimer = setTimeout(() => {
+        current.renderTimer = null;
         if (session === current && current.chat[id] === message) refreshCardOnly(id);
     }, 100);
 }
@@ -284,7 +296,10 @@ function onToken(text) {
 function stopSession() {
     const current = session;
     session = undefined;
-    if (current) clearTimeout(current.timer);
+    if (current) {
+        clearTimeout(current.renderTimer);
+        clearInterval(current.elapsedTimer);
+    }
     ui.refreshStatus();
     return current;
 }
@@ -322,9 +337,13 @@ function onMessageReceived(id, type) {
 }
 
 function onGenerationEnded() {
-    const processor = session?.processor;
-    if (!processor) return;
+    const current = session;
+    if (!current) return;
+    current.endedAt ??= performance.now();
+    clearInterval(current.elapsedTimer);
+    refreshElapsed(current);
     // 正常结束和手动停止都可能先解锁，再由宿主写入最后一批文本并发 MESSAGE_RECEIVED。
+    const { processor } = current;
     if (processor.messageId >= 0 && !processor.isStopped) return;
     finishSession(processor.messageId, false);
 }
@@ -338,7 +357,7 @@ jQuery(async () => {
     }
     const state = initializeSettings();
     ui = mountWorkbench({ state, floors, reviseMessage, streamSupport, notify,
-        getStatus: () => ({ active: Boolean(session), configError, lastInjection }),
+        getStatus: () => ({ elapsed: session ? elapsedOf(session) : null, configError, lastInjection }),
         save: (refresh = false) => {
             saveSettingsDebounced();
             if (refresh) refreshVisibleFloors();

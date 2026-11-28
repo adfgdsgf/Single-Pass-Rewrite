@@ -46,6 +46,19 @@
 #spr-ball[data-state='ready'] .spr-ball-dot { background: #8fe0b3; }
 #spr-ball[data-state='unavailable'] .spr-ball-dot { background: #f0bb70; }
 #spr-ball[data-state='streaming'] .spr-ball-dot { background: #8fe0b3; animation: spr-pulse 1.3s ease-in-out infinite; }
+#spr-ball .spr-ball-elapsed {
+    position: absolute;
+    top: -6px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 0 5px;
+    border: 1px solid #668980;
+    border-radius: 10px;
+    background: #1f3833;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
 
 #spr-workbench {
     box-sizing: border-box;
